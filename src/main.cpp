@@ -73,6 +73,23 @@ static asp::fs::Path aspPath(std::filesystem::path const& p) {
     return asp::fs::Path::fromStdPath(p);
 }
 
+// GD 2.2091 bindings have no iOS address for PlayerObject::stopParticles yet, so on iOS
+// stop the player's particle emitters directly (visual only).
+static void stopGhostParticles(PlayerObject* p) {
+#ifdef GEODE_IS_IOS
+    for (auto* ps : { p->m_playerGroundParticles, p->m_trailingParticles, p->m_shipClickParticles,
+                      p->m_vehicleGroundParticles, p->m_ufoClickParticles, p->m_robotBurstParticles,
+                      p->m_dashParticles, p->m_swingBurstParticles1, p->m_swingBurstParticles2,
+                      p->m_landParticles0, p->m_landParticles1 }) {
+        if (ps) {
+            ps->stopSystem();
+        }
+    }
+#else
+    p->stopParticles();
+#endif
+}
+
 namespace {
     constexpr int HOOK_PRIORITY = -1000000;
     constexpr float TICK = 0.25f;
@@ -3041,9 +3058,9 @@ namespace {
         // v2.78.3: a ghost that used an orb or dashed started its particles (orb burst, dash
         // fire) right where the orb is, before you got there
         if (buf.firstOrbTick >= 0) {
-            buf.ghost1->stopParticles();
+            stopGhostParticles(buf.ghost1);
             if (buf.ghost2) {
-                buf.ghost2->stopParticles();
+                stopGhostParticles(buf.ghost2);
             }
         }
         buf.lastRunSwitched = buf.ghostSwitched;
@@ -13288,9 +13305,11 @@ class $modify(BufPlayerObject, PlayerObject) {
         if (!ghostEffect()) PlayerObject::fadeOutStreak2(duration);
     }
 
+#ifndef GEODE_IS_IOS  // GD 2.2091 bindings have no iOS address for this yet (visual only)
     void playDynamicSpiderRun() {
         if (!ghostEffect()) PlayerObject::playDynamicSpiderRun();
     }
+#endif
 
     void animatePlatformerJump(float scale) {
         if (!ghostEffect()) PlayerObject::animatePlatformerJump(scale);
